@@ -114,9 +114,7 @@ export function createApiClient({
               if (payload.error.message) message = payload.error.message;
             }
           }
-        } catch {
-          // Если тело не JSON или пустое — оставляем стандартное сообщение
-        }
+        } catch {}
         
         throw new ApiError(message, { kind: "http", status: response.status, code, details, url: requestUrl });
       }

@@ -46,6 +46,8 @@ try {
     await api.getTaskById(999);
   } catch (error) {
     console.log("Контрольная ошибка 404:", describeError(error));
+    console.log("kind:", error.kind);     // "http"
+    console.log("status:", error.status);
   }
 } catch (error) {
   console.error(describeError(error));

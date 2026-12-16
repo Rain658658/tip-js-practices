@@ -67,7 +67,83 @@ test('validateTaskInput сохраняет false при частичном об�
   );
 });
 
-test.todo('validateTaskInput отклоняет не-объект, массив и null');
-test.todo('validateTaskInput сообщает обязательные и неизвестные поля POST');
-test.todo('validateTaskInput отклоняет пустой PATCH и несуществующую категорию');
-test.todo('validateTaskInput проверяет границы title, priority и тип completed');
+test('validateTaskInput отклоняет не-объект, массив и null', () => {
+  for (const value of [null, [], 'text', 1, true]) {
+    assert.throws(
+      () => validateTaskInput(value, { categoryIds: categories }),
+      (error) => {
+        assert.ok(error instanceof ApiError);
+        assert.equal(error.code, 'VALIDATION_ERROR');
+        // Стартовый валидатор для не-объекта не заполняет details.body.
+        assert.ok(
+          error.details === undefined || Object.hasOwn(error.details, 'body'),
+          `details неожиданный: ${JSON.stringify(error.details)}`,
+        );
+        return true;
+      },
+      JSON.stringify(value),
+    );
+  }
+});
+
+test('validateTaskInput сообщает обязательные и неизвестные поля POST', () => {
+  assert.throws(
+    () => validateTaskInput({}, { categoryIds: categories }),
+    (error) => {
+      assert.equal(error.code, 'VALIDATION_ERROR');
+      for (const key of ['title', 'priority', 'categoryId']) {
+        assert.equal(error.details[key], 'Поле обязательно.', key);
+      }
+      return true;
+    },
+  );
+  assert.throws(
+    () =>
+      validateTaskInput(
+        { title: 'X', priority: 'high', categoryId: 2, extra: 1 },
+        { categoryIds: categories },
+      ),
+    (error) => error.code === 'VALIDATION_ERROR' && Object.hasOwn(error.details, 'extra'),
+  );
+});
+
+test('validateTaskInput отклоняет пустой PATCH и несуществующую категорию', () => {
+  assert.throws(
+    () => validateTaskInput({}, { partial: true, categoryIds: categories }),
+    (error) => error.code === 'VALIDATION_ERROR' && Object.hasOwn(error.details, 'body'),
+  );
+  assert.throws(
+    () => validateTaskInput({ categoryId: 999 }, { partial: true, categoryIds: categories }),
+    (error) => error.code === 'VALIDATION_ERROR' && Object.hasOwn(error.details, 'categoryId'),
+  );
+});
+
+test('validateTaskInput проверяет границы title, priority и тип completed', () => {
+  const base = { priority: 'high', categoryId: 2 };
+  for (const title of ['', '   ', 'я'.repeat(101), 42, null]) {
+    assert.throws(
+      () => validateTaskInput({ ...base, title }, { categoryIds: categories }),
+      (error) => Object.hasOwn(error.details, 'title'),
+      `title=${JSON.stringify(title).slice(0, 30)}`,
+    );
+  }
+  for (const priority of ['urgent', 'HIGH', '', null]) {
+    assert.throws(
+      () => validateTaskInput({ title: 'X', categoryId: 2, priority }, { categoryIds: categories }),
+      (error) => Object.hasOwn(error.details, 'priority'),
+      `priority=${JSON.stringify(priority)}`,
+    );
+  }
+  for (const completed of ['false', 0, null]) {
+    assert.throws(
+      () => validateTaskInput({ completed }, { partial: true, categoryIds: categories }),
+      (error) => Object.hasOwn(error.details, 'completed'),
+      `completed=${JSON.stringify(completed)}`,
+    );
+  }
+  const ok = validateTaskInput(
+    { title: ' ' + 'я'.repeat(100) + ' ', priority: 'high', categoryId: 2 },
+    { categoryIds: categories },
+  );
+  assert.equal(ok.title.length, 100);
+});

@@ -21,6 +21,31 @@ test('readConfig использует безопасные значения по
   assert.equal(config.enableDebugReset, false);
 });
 
-test.todo('readConfig отклоняет отсутствие DATABASE_URL и строку из пробелов');
-test.todo('readConfig отклоняет порт вне диапазона и нечисловой порт');
-test.todo('readConfig принимает только true или false для ENABLE_DEBUG_RESET');
+test('readConfig отклоняет отсутствие DATABASE_URL и строку из пробелов', () => {
+  assert.throws(() => readConfig({}), /DATABASE_URL/i);
+  assert.throws(() => readConfig({ DATABASE_URL: '   ' }), /DATABASE_URL/i);
+});
+
+test('readConfig отклоняет порт вне диапазона и нечисловой порт', () => {
+  const base = { DATABASE_URL: 'postgresql://example' };
+  for (const port of ['abc', '1023', '65536', '0', '-1', '80.5', '5505a', '']) {
+    assert.throws(
+      () => readConfig({ ...base, API_PORT: port }),
+      /API_PORT/i,
+      `port=${JSON.stringify(port)}`,
+    );
+  }
+});
+
+test('readConfig принимает только true или false для ENABLE_DEBUG_RESET', () => {
+  const base = { DATABASE_URL: 'postgresql://example' };
+  assert.equal(readConfig({ ...base, ENABLE_DEBUG_RESET: 'true' }).enableDebugReset, true);
+  assert.equal(readConfig({ ...base, ENABLE_DEBUG_RESET: 'false' }).enableDebugReset, false);
+  for (const raw of ['yes', '1', 'TRUE', 'False', '']) {
+    assert.throws(
+      () => readConfig({ ...base, ENABLE_DEBUG_RESET: raw }),
+      /ENABLE_DEBUG_RESET/i,
+      `raw=${JSON.stringify(raw)}`,
+    );
+  }
+});

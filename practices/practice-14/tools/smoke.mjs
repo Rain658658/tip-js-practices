@@ -1,24 +1,24 @@
-import assert from 'node:assert/strict';
+const base = (process.env.SMOKE_BASE_URL ?? 'http://127.0.0.1:5505').replace(/\/+$/, '');
 
-const baseUrl = (process.env.SMOKE_BASE_URL ?? 'http://127.0.0.1:5505').replace(/\/$/, '');
-
-async function get(path) {
-  const response = await fetch(`${baseUrl}${path}`, { signal: AbortSignal.timeout(3000) });
+async function getJson(path) {
+  const response = await fetch(base + path, { signal: AbortSignal.timeout(3000) });
   const body = await response.json();
-  return { response, body };
+  return { status: response.status, body };
 }
 
-const live = await get('/health/live');
-assert.equal(live.response.status, 200);
-assert.equal(live.body.status, 'ok');
+const live = await getJson('/health/live');
+if (live.status !== 200 || live.body?.status !== 'ok') {
+  throw new Error(`liveness failed: ${live.status}`);
+}
 
-const ready = await get('/health/ready');
-assert.equal(ready.response.status, 200);
-assert.equal(ready.body.status, 'ready');
-assert.equal(typeof ready.body.version, 'string');
+const ready = await getJson('/health/ready');
+if (ready.status !== 200 || ready.body?.status !== 'ready' || typeof ready.body?.version !== 'string') {
+  throw new Error(`readiness failed: ${ready.status}`);
+}
 
-const tasks = await get('/api/tasks?limit=1');
-assert.equal(tasks.response.status, 200);
-assert.ok(Array.isArray(tasks.body.data));
+const tasks = await getJson('/api/tasks');
+if (tasks.status !== 200 || !Array.isArray(tasks.body?.data)) {
+  throw new Error(`tasks failed: ${tasks.status}`);
+}
 
-console.log(`Smoke-проверка ${baseUrl} завершена успешно.`);
+console.log('Smoke OK:', { version: ready.body.version, tasks: tasks.body.data.length });

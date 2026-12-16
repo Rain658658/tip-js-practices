@@ -1,3 +1,7 @@
+const ENVIRONMENTS = new Set(['development', 'test', 'production']);
+const LOG_LEVELS = new Set(['debug', 'info', 'warn', 'error']);
+const VERSION_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+
 function parsePort(raw) {
   if (!/^\d+$/.test(raw)) {
     throw new Error('API_PORT должен быть целым числом от 1024 до 65535.');
@@ -7,6 +11,20 @@ function parsePort(raw) {
     throw new Error('API_PORT должен быть целым числом от 1024 до 65535.');
   }
   return port;
+}
+
+function parseHost(raw) {
+  const host = (raw ?? '127.0.0.1').trim();
+  if (host.length === 0) {
+    throw new Error('API_HOST не должен быть пустым.');
+  }
+  if (/\s/.test(host)) {
+    throw new Error('API_HOST не должен содержать пробелы.');
+  }
+  if (host.length > 255) {
+    throw new Error('API_HOST не должен быть длиннее 255 символов.');
+  }
+  return host;
 }
 
 function parseBoolean(raw, name) {
@@ -22,14 +40,47 @@ function parseBoolean(raw, name) {
   throw new Error(`${name} должен быть true или false.`);
 }
 
+function parseEnvironment(raw) {
+  const value = raw ?? 'development';
+  if (!ENVIRONMENTS.has(value)) {
+    throw new Error('NODE_ENV должен быть development, test или production.');
+  }
+  return value;
+}
+
+function parseLogLevel(raw) {
+  const value = raw ?? 'info';
+  if (!LOG_LEVELS.has(value)) {
+    throw new Error('LOG_LEVEL должен быть debug, info, warn или error.');
+  }
+  return value;
+}
+
+function parseReleaseVersion(raw) {
+  const value = raw ?? '0.0.0-local';
+  if (!VERSION_PATTERN.test(value)) {
+    throw new Error('RELEASE_VERSION должен содержать 1–64 символа: буквы, цифры, ., _, -.');
+  }
+  return value;
+}
+
 export function readConfig(env = process.env) {
   const connectionString = env.DATABASE_URL?.trim();
   if (!connectionString) {
     throw new Error('Не задан DATABASE_URL. Создайте .env по образцу .env.example.');
   }
+  const environment = parseEnvironment(env.NODE_ENV);
+  const enableDebugReset = parseBoolean(env.ENABLE_DEBUG_RESET, 'ENABLE_DEBUG_RESET');
+  if (environment === 'production' && enableDebugReset) {
+    throw new Error('ENABLE_DEBUG_RESET=true запрещён при NODE_ENV=production.');
+  }
   return {
+    host: parseHost(env.API_HOST),
     port: parsePort(env.API_PORT ?? '5505'),
     connectionString,
-    enableDebugReset: parseBoolean(env.ENABLE_DEBUG_RESET, 'ENABLE_DEBUG_RESET'),
+    enableDebugReset,
+    environment,
+    logLevel: parseLogLevel(env.LOG_LEVEL),
+    releaseVersion: parseReleaseVersion(env.RELEASE_VERSION),
   };
 }

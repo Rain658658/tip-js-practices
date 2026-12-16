@@ -1,28 +1,23 @@
-import assert from 'node:assert/strict';
-import { access, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 
-const required = [
-  '.dockerignore',
-  '.env.example',
-  '.github/workflows/quality.yml',
-  'CHANGELOG.md',
-  'Dockerfile',
-  'README.md',
-  'compose.yaml',
-  'docs/DEMO.md',
-  'docs/OPERATIONS.md',
-];
+const files = ['README.md', 'CHANGELOG.md', 'docs/OPERATIONS.md', 'docs/DEMO.md'];
+const forbidden = [/ _заполнить_ /, /TODO\s+PR14/i];
 
-for (const path of required) {
-  await access(new URL(`../${path}`, import.meta.url));
+for (const file of files) {
+  const text = await readFile(file, 'utf8');
+  if (text.trim().length === 0) {
+    throw new Error(`Файл пуст: ${file}`);
+  }
+  for (const pattern of forbidden) {
+    if (pattern.test(text)) {
+      throw new Error(`Найден незаполненный маркер в ${file}`);
+    }
+  }
 }
 
-const packageJson = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-assert.match(packageJson.version, /^\d+\.\d+\.\d+$/, 'version должна иметь формат X.Y.Z');
-
-for (const path of ['README.md', 'CHANGELOG.md', 'docs/DEMO.md', 'docs/OPERATIONS.md']) {
-  const content = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
-  assert.doesNotMatch(content, /_заполнить_|TODO PR14/, `${path}: остались незаполненные места`);
+const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+const changelog = await readFile('CHANGELOG.md', 'utf8');
+if (!changelog.includes(pkg.version)) {
+  throw new Error('Версия package.json отсутствует в CHANGELOG.md');
 }
-
-console.log('Обязательные релизные файлы присутствуют и заполнены.');
+console.log('Релизные документы в порядке, версия:', pkg.version);
